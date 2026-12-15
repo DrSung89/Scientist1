@@ -190,6 +190,20 @@
                                 </select>
                             </div>
                         </div>
+                        <div class="mt-4">
+                            <label for="weight-a" class="block font-headline text-sm font-bold text-on-surface mb-2 flex items-center justify-between">
+                                <span>Source Body Weight</span>
+                                <span class="font-normal text-xs text-outline bg-surface-container px-2 py-0.5 rounded">Optional; used for mg dose</span>
+                            </label>
+                            <div class="flex">
+                                <input type="number" id="weight-a" placeholder="Standard Wt. used if empty" class="w-full p-3 bg-surface border border-outline-variant/50 rounded-l-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all font-body text-sm text-on-surface">
+                                <select id="weight-a-unit" class="p-3 bg-surface-container-highest border border-l-0 border-outline-variant/50 rounded-r-lg font-body text-sm font-bold text-on-surface focus:outline-none cursor-pointer w-24">
+                                    <option value="kg">kg</option>
+                                    <option value="g">g</option>
+                                </select>
+                            </div>
+                            <p class="mt-2 text-xs text-outline">If dose is entered in mg, the actual source weight converts it to mg/kg. Leave blank to use the displayed standard species weight.</p>
+                        </div>
                     </div>
 
                     <div class="bg-surface-bright p-5 md:p-6 rounded-lg border border-outline-variant/30">

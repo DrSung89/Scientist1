@@ -287,19 +287,32 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
         const stdW={"Mouse":0.02,"Hamster":0.08,"Rat":0.15,"Ferret":0.3,"Guinea Pig":0.4,"Rabbit":1.8,"Dog":10,"Monkey":3,"Marmoset":0.35,"Squirrel Monkey":0.6,"Baboon":12,"Micro Pig":20,"Mini Pig":40,"Human":60};
         
         const sA=document.getElementById('species-a').value;
-        const dA=parseFloat(document.getElementById('dose-a').value);
-        const unitA=document.getElementById('dose-a-unit').value; // HTML에 새로 추가된 단위 판별
-        
+        const dARaw=document.getElementById('dose-a').value.trim();
+        const dA=dARaw === '' ? NaN : Number(dARaw);
+        const unitA=document.getElementById('dose-a-unit').value;
+        const sourceWRaw=document.getElementById('weight-a').value.trim();
+        const sourceW=sourceWRaw === '' ? NaN : Number(sourceWRaw);
+        const sourceWUnit=document.getElementById('weight-a-unit').value;
+
         const sB=document.getElementById('species-b').value;
-        const wB=parseFloat(document.getElementById('weight-b').value);
-        
+        const wBRaw=document.getElementById('weight-b').value.trim();
+        const wB=wBRaw === '' ? NaN : Number(wBRaw);
+
         if (!Number.isFinite(dA) || dA <= 0) { document.getElementById('hed-result').innerHTML = "<span style='color:red'>Enter a dose greater than zero.</span>"; return; }
+        if (sourceWRaw !== '' && (!Number.isFinite(sourceW) || sourceW <= 0)) { document.getElementById('hed-result').innerHTML = "<span style='color:red'>Source body weight must be a valid number greater than zero.</span>"; return; }
+        if (wBRaw !== '' && !Number.isFinite(wB)) { document.getElementById('hed-result').innerHTML = "<span style='color:red'>Target body weight must be a valid number.</span>"; return; }
         if (Number.isFinite(wB) && wB <= 0) { document.getElementById('hed-result').innerHTML = "<span style='color:red'>Target body weight must be greater than zero.</span>"; return; }
         
         // 사용자가 mg을 입력했을 경우, A 동물의 표준 체중으로 나누어 mg/kg으로 환산
         let baseMpk = dA;
+        const sourceWeightKg = Number.isFinite(sourceW)
+            ? sourceW * (sourceWUnit === 'kg' ? 1 : 0.001)
+            : stdW[sA];
+        const sourceWeightNote = Number.isFinite(sourceW)
+            ? 'Using custom source wt: ' + sourceWeightKg + 'kg'
+            : 'Assuming standard ' + sA + ' wt: ' + stdW[sA] + 'kg';
         if (unitA === 'mg') {
-            baseMpk = dA / stdW[sA];
+            baseMpk = dA / sourceWeightKg;
         }
         
         // HED 변환 공식 적용 (항상 mg/kg 기준으로 계산)
@@ -310,7 +323,7 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
         // mg 입력 시, 어떻게 변환되었는지 안내 문구 표시
         if (unitA === 'mg') {
             txt += `<div style="font-size:0.85em; color:#888; margin-bottom:8px; border-bottom: 1px dashed #eee; padding-bottom: 5px;">
-                    Info: ${dA}mg parsed as <strong>${baseMpk.toFixed(2)} mg/kg</strong> (Assuming standard ${sA} wt: ${stdW[sA]}kg)
+                    Info: ${dA}mg parsed as <strong>${baseMpk.toFixed(2)} mg/kg</strong> (${sourceWeightNote})
                     </div>`;
         }
         
