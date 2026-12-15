@@ -88,6 +88,48 @@ for (const name of ['summarizeGroups', 'calculateStandardAnova', 'calculateWelch
   sandbox[name] = sandbox.result;
 }
 
+const csvBuilder = (() => {
+  const context = {};
+  vm.runInNewContext(extractFunction('buildAnovaResultsCsv') + '\nglobalThis.buildAnovaResultsCsv = buildAnovaResultsCsv;', context);
+  return context.buildAnovaResultsCsv;
+})();
+
+test('ANOVA CSV exports raw groups, omnibus output, effect sizes, and Bonferroni comparisons', () => {
+  const output = csvBuilder({
+    method: 'Standard one-way ANOVA',
+    groups: [
+      { name: 'Control', values: [1, 2, 3], n: 3, mean: 2, sd: 1 },
+      { name: 'Treatment', values: [4, 5, 6], n: 3, mean: 5, sd: 1 }
+    ],
+    omnibus: {
+      statistic: 13.5, df1: 1, df2: 4, pValue: 0.0213, etaSquared: 0.7714, omegaSquared: 0.6842,
+      table: { ssBetween: 13.5, dfBetween: 1, msBetween: 13.5, ssWithin: 4, dfWithin: 4, msWithin: 1, ssTotal: 17.5, dfTotal: 5 }
+    },
+    comparisons: [{ a: 'Control', b: 'Treatment', difference: -3, df: 4, pAdjusted: 0.0213, ciLow: -5.2, ciHigh: -0.8 }]
+  });
+  assert.ok(output.startsWith('\uFEFF'));
+  assert.match(output, /"observation","Standard one-way ANOVA","Treatment","raw_value",6/);
+  assert.match(output, /"omnibus_result","Standard one-way ANOVA","","p_value",0\.0213/);
+  assert.match(output, /"effect_size","Standard one-way ANOVA","","omega_squared",0\.6842/);
+  assert.match(output, /"pairwise_result","Standard one-way ANOVA","","bonferroni_adjusted_p_value",0\.0213,"Control - Treatment"/);
+});
+
+test('ANOVA CSV safely quotes group labels and protects spreadsheet formulas', () => {
+  const output = csvBuilder({
+    method: 'Welch ANOVA',
+    groups: [{ name: '=2+2,"arm"', values: [1, 2], n: 2, mean: 1.5, sd: Math.sqrt(0.5) }],
+    omnibus: { statistic: 1, df1: 1, df2: 2.5, pValue: 0.5 },
+    comparisons: []
+  });
+  assert.match(output, /"'=2\+2,""arm"""/);
+  assert.match(output, /"observation","Welch ANOVA","'=2\+2,""arm""","raw_value",1/);
+});
+
+test('ANOVA results offer a browser-local CSV export', () => {
+  assert.match(html, /onclick="downloadAnovaResults\(\)"/);
+  assert.match(html, /generated in your browser and is not uploaded/i);
+});
+
 test('standard one-way ANOVA reproduces SciPy reference data and reports effect sizes', () => {
   const groups = [
     [0.0571, 0.0813, 0.0831, 0.0976, 0.0817, 0.0859, 0.0735, 0.0659, 0.0923, 0.0836],

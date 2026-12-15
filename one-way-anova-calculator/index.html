@@ -74,6 +74,10 @@
       <p class="hint">Each pair uses a two-sided Welch t-test. P-values and confidence intervals use Bonferroni adjustment across all tested pairs. These comparisons are exploratory follow-ups; interpret them with the study plan and assumptions.</p>
       <div id="pairwise" class="table-wrap"></div>
       <p id="interpretation" class="hint"></p>
+      <div class="actions">
+        <button id="download-results" type="button" onclick="downloadAnovaResults()">Download Results CSV</button>
+        <span class="hint">Includes raw group data and full-precision results. The file is generated in your browser and is not uploaded.</span>
+      </div>
     </section>
     <section class="card" aria-labelledby="guide-heading">
       <h2 id="guide-heading">Method and assumptions</h2>
@@ -198,6 +202,62 @@
       return comparisons;
     }
 
+    function buildAnovaResultsCsv(snapshot) {
+      const headers = ['record_type', 'method', 'group', 'measure', 'value', 'comparison', 'degrees_of_freedom', 'p_value', 'ci_lower', 'ci_upper', 'observation_number'];
+      const serialize = (value) => {
+        if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+        let text = value == null ? '' : String(value);
+        if (/^[\s\u0000-\u001f]*[=+\-@]/.test(text)) text = "'" + text;
+        return '"' + text.replace(/"/g, '""') + '"';
+      };
+      const rows = [headers];
+      for (const group of snapshot.groups) {
+        rows.push(['group_summary', snapshot.method, group.name, 'n', group.n]);
+        rows.push(['group_summary', snapshot.method, group.name, 'mean', group.mean]);
+        rows.push(['group_summary', snapshot.method, group.name, 'standard_deviation', group.sd]);
+        rows.push(['group_summary', snapshot.method, group.name, 'standard_error', group.sd / Math.sqrt(group.n)]);
+        group.values.forEach((value, index) => rows.push(['observation', snapshot.method, group.name, 'raw_value', value, '', '', '', '', '', index + 1]));
+      }
+      const omnibus = snapshot.omnibus;
+      rows.push(['omnibus_result', snapshot.method, '', 'F_statistic', omnibus.statistic]);
+      rows.push(['omnibus_result', snapshot.method, '', 'numerator_df', omnibus.df1]);
+      rows.push(['omnibus_result', snapshot.method, '', 'denominator_df', omnibus.df2]);
+      rows.push(['omnibus_result', snapshot.method, '', 'p_value', omnibus.pValue]);
+      if (omnibus.table) {
+        for (const [source, sumOfSquares, degreesOfFreedom, meanSquare] of [['between_groups', omnibus.table.ssBetween, omnibus.table.dfBetween, omnibus.table.msBetween],
+          ['within_groups', omnibus.table.ssWithin, omnibus.table.dfWithin, omnibus.table.msWithin],
+          ['total', omnibus.table.ssTotal, omnibus.table.dfTotal, '']]) {
+          rows.push(['anova_table', snapshot.method, '', source + '_sum_of_squares', sumOfSquares]);
+          rows.push(['anova_table', snapshot.method, '', source + '_degrees_of_freedom', degreesOfFreedom]);
+          if (meanSquare !== '') rows.push(['anova_table', snapshot.method, '', source + '_mean_square', meanSquare]);
+        }
+        rows.push(['effect_size', snapshot.method, '', 'eta_squared', omnibus.etaSquared]);
+        rows.push(['effect_size', snapshot.method, '', 'omega_squared', omnibus.omegaSquared]);
+      }
+      for (const pair of snapshot.comparisons) {
+        rows.push(['pairwise_result', snapshot.method, '', 'mean_difference', pair.difference, pair.a + ' - ' + pair.b]);
+        rows.push(['pairwise_result', snapshot.method, '', 'degrees_of_freedom', pair.df, pair.a + ' - ' + pair.b]);
+        rows.push(['pairwise_result', snapshot.method, '', 'bonferroni_adjusted_p_value', pair.pAdjusted, pair.a + ' - ' + pair.b]);
+        rows.push(['pairwise_result', snapshot.method, '', 'simultaneous_95_percent_ci_lower', pair.ciLow, pair.a + ' - ' + pair.b]);
+        rows.push(['pairwise_result', snapshot.method, '', 'simultaneous_95_percent_ci_upper', pair.ciHigh, pair.a + ' - ' + pair.b]);
+      }
+      return '\uFEFF' + rows.map((row) => [...row, ...Array(headers.length - row.length).fill('')].map(serialize).join(',')).join('\r\n');
+    }
+
+    function downloadAnovaResults() {
+      const snapshot = window.latestAnovaExport;
+      if (!snapshot) return;
+      const blob = new Blob([buildAnovaResultsCsv(snapshot)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.download = 'one-way-anova-results.csv';
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
+
     function renderResults(summaries, omnibus, comparisons) {
       const results = document.getElementById('results');
       document.getElementById('summary').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Group</th><th>N</th><th>Mean</th><th>SD</th><th>SE</th></tr></thead><tbody>${summaries.map((g) => `<tr><td>${g.name}</td><td>${g.n}</td><td>${g.mean.toFixed(4)}</td><td>${g.sd.toFixed(4)}</td><td>${(g.sd / Math.sqrt(g.n)).toFixed(4)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -220,6 +280,7 @@
       const results = document.getElementById('results');
       error.textContent = '';
       results.hidden = true;
+      window.latestAnovaExport = null;
       if (typeof jStat === 'undefined') { error.textContent = 'The statistical library is loading. Please try again shortly.'; return; }
       const parsed = parseGroups();
       if (parsed.error) { error.textContent = parsed.error; return; }
@@ -232,7 +293,14 @@
           : "Welch ANOVA needs positive sample variance in every entered group. Use standard ANOVA only if the equal-variance assumption is defensible.";
         return;
       }
-      renderResults(summaries, omnibus, calculatePairwiseWelch(summaries));
+      const comparisons = calculatePairwiseWelch(summaries);
+      window.latestAnovaExport = {
+        method: omnibus.method,
+        groups: summaries.map((group) => ({ ...group, values: [...group.values] })),
+        omnibus: { ...omnibus },
+        comparisons: comparisons.map((comparison) => ({ ...comparison }))
+      };
+      renderResults(summaries, omnibus, comparisons);
     }
 
     document.getElementById('add-group').addEventListener('click', () => { if (groupCount < MAX_GROUPS) { groupCount++; renderGroupInputs(); } });
