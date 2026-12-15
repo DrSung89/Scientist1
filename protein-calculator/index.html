@@ -201,6 +201,12 @@
                         </div>
                     </div>
 
+                    <div id="std-dilution-factor" class="mb-6">
+                        <label for="prot-dilution-factor" class="block font-headline text-sm font-bold text-on-surface mb-2">Pre-assay sample dilution factor (Standard Curve mode)</label>
+                        <input type="number" id="prot-dilution-factor" value="1" min="0.000001" step="any" class="w-full p-3 bg-surface border border-outline-variant/50 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all font-body text-sm text-on-surface">
+                        <p class="mt-2 text-xs text-outline">Enter 5 for a 1:5 dilution. The same factor is applied to every sample to recover the original lysate concentration before calculating loading volumes. This field is ignored in Relative Quantification mode.</p>
+                    </div>
+
                     <div id="rel-inputs" class="mb-6 hidden">
                         <label class="block font-headline text-sm font-bold text-warning mb-2">Blank O.D. (Background to subtract)</label>
                         <input type="number" id="prot-blank-od" value="0" class="w-full p-3 bg-orange-50/50 border border-orange-200 rounded-lg focus:ring-2 focus:ring-warning focus:border-warning outline-none transition-all font-body text-sm text-amber-900">
@@ -282,7 +288,7 @@
                     <li><strong>Handle blanks consistently.</strong> Include the assay blank as a zero-protein standard or subtract the same blank estimate from both standards and unknowns before fitting. Do not blank-correct only the unknown samples or only the standards.</li>
                     <li><strong>Use replicate wells to assess precision.</strong> Inspect replicate spread before averaging. This calculator accepts one concentration and one O.D. value per standard point; it does not calculate replicate means, coefficients of variation, or confidence intervals. If replicate wells disagree beyond your laboratory's acceptance criteria, investigate pipetting, mixing, bubbles, timing, and plate effects before using the estimate.</li>
                     <li><strong>Keep unknowns inside the validated range.</strong> A sample O.D. outside the entered standards is flagged, but an in-range result can still be unreliable if the assay is nonlinear, the sample matrix differs, or the response is near the assay's detection limit. Dilute and remeasure high samples; for low samples, use a validated more-sensitive assay or adjust the sample preparation.</li>
-                    <li><strong>Back-calculate pre-assay dilution.</strong> For example, if a 1:5 diluted lysate measures 0.20 µg/µL, the original lysate estimate is 0.20 × 5 = 1.00 µg/µL. Use the original-lysate concentration when calculating the aliquot to load, and document the dilution factor. This calculator does not apply that correction automatically.</li>
+                    <li><strong>Correct for pre-assay dilution.</strong> In Standard Curve mode, enter the common sample dilution factor (for example, 5 for a 1:5 dilution). The calculator multiplies each in-range estimate by that factor and uses the original-lysate concentration to calculate the loading recipe. This correction assumes the standard curve is valid for the diluted sample matrix.</li>
                 </ol>
                 <p class="mt-4"><strong>Why kit-specific instructions matter:</strong> published working ranges, incubation conditions, wavelengths, and compatible substances differ by assay format and product. For example, the Pierce BCA instructions describe specific sample/reagent ratios and standard preparation, while manufacturer guidance notes that reducing agents and copper chelators can interfere with some BCA formats. Follow the instructions for the exact kit you used.</p>
                 <ul class="list-disc pl-5 mt-2 space-y-1">
@@ -456,6 +462,7 @@
                 
                 csv.push(['"Standard Concentrations (µg/µL)"', '"' + concRaw.split(/[\s,]+/).filter(x => x).join(', ') + '"']);
                 csv.push(['"Standard O.D.s"', '"' + odRaw.split(/[\s,]+/).filter(x => x).join(', ') + '"']);
+                csv.push(['"Pre-assay sample dilution factor"', '"' + document.getElementById('prot-dilution-factor').value + '"']);
                 csv.push([]); // 테이블과의 구분을 위한 빈 줄
                 
             } else if (mode === 'rel') {
