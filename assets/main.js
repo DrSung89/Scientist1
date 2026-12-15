@@ -387,9 +387,9 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
     // 6. Protein Quantification (Western Prep)
     // ====================================================
     // Protein assay mode-specific inputs
-    const proteinModes = document.querySelectorAll('input[name="prot-mode"]');
+    const proteinModes = typeof document.querySelectorAll === 'function' ? document.querySelectorAll('input[name="prot-mode"]') : [];
     const updateProteinModeInputs = () => {
-        const modeInput = document.querySelector('input[name="prot-mode"]:checked');
+        const modeInput = typeof document.querySelector === 'function' ? document.querySelector('input[name="prot-mode"]:checked') : null;
         const standardMode = modeInput && modeInput.value === 'std';
         const standardInputs = document.getElementById('std-inputs');
         const dilutionInput = document.getElementById('std-dilution-factor');
