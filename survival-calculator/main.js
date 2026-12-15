@@ -1,6 +1,60 @@
+function buildSurvivalResultsCsv(groups, pairwiseResults) {
+    const headers = [
+        "record_type", "group", "time", "status", "n", "events", "censored",
+        "median_survival", "survival_probability", "ci_lower_95", "ci_upper_95",
+        "comparison", "cox_hr", "cox_ci_lower_95", "cox_ci_upper_95",
+        "log_rank_chi_square", "log_rank_p_value"
+    ];
+    const serialize = value => {
+        if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+        let text = value == null ? "" : String(value);
+        if (/^[\s\u0000-\u001f]*[=+\-@]/.test(text)) text = "'" + text;
+        return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows = [headers];
+    for (const group of groups) {
+        const events = group.data.filter(row => row.status === 1).length;
+        const censored = group.data.length - events;
+        rows.push(["group_summary", group.name, "", "", group.data.length, events, censored, group.km.median]);
+        for (const point of group.km.points) {
+            rows.push(["km_step", group.name, point.x, "", "", "", "", "", point.y, point.lower, point.upper]);
+        }
+        for (const observation of group.data) {
+            rows.push(["input_observation", group.name, observation.time, observation.status]);
+        }
+    }
+    for (const comparison of pairwiseResults) {
+        rows.push([
+            "pairwise_comparison", "", "", "", "", "", "", "", "", "", "",
+            comparison.comparison, comparison.hr, comparison.hrLower, comparison.hrUpper,
+            comparison.chisq, comparison.p
+        ]);
+    }
+    return "\uFEFF" + rows.map(row => row.map(serialize).join(",")).join("\r\n");
+}
+
 // ==========================================
-// 0. 다운로드 함수 (전역 window 객체에 등록)
+// Download functions (registered on window)
 // ==========================================
+window.downloadSurvivalResults = function() {
+    const snapshot = window.latestSurvivalExport;
+    if (!snapshot) { alert("Run a valid survival analysis before downloading results."); return; }
+    try {
+        const blob = new Blob([buildSurvivalResultsCsv(snapshot.groups, snapshot.pairwiseResults)], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.download = "survival-analysis-results.csv";
+        link.href = url;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (e) {
+        alert("Results download failed.");
+        console.error(e);
+    }
+};
+
 window.downloadChart = function() {
     const canvas = document.getElementById('survivalChart');
     if(!canvas) { alert("Chart not found."); return; }
@@ -157,6 +211,7 @@ document.addEventListener("DOMContentLoaded", function() {
     if(calcBtn) {
         calcBtn.addEventListener("click", function() {
             clearSurvivalResults();
+            window.latestSurvivalExport = null;
             const numGroups = parseInt(numGroupsSelect.value);
             const allDatasets = [];
             const medianResults = [];
@@ -191,9 +246,8 @@ document.addEventListener("DOMContentLoaded", function() {
 
                 if (data.length === 0) continue;
 
-                groupData.push({ name: groupName, data: data });
-
                 const kmResult = calculateSingleKM(data);
+                groupData.push({ name: groupName, data: data, km: kmResult });
                 const groupColor = colors[(g-1) % 4];
                 const ciColor = groupColor === '#007bff' ? 'rgba(0, 123, 255, 0.12)'
                     : groupColor === '#dc3545' ? 'rgba(220, 53, 69, 0.12)'
@@ -242,10 +296,12 @@ document.addEventListener("DOMContentLoaded", function() {
             }
 
             let statsHtml = "";
+            const pairwiseResults = [];
             if (groupData.length >= 2) {
-                statsHtml = calculateLogRankStats(groupData);
+                statsHtml = calculateLogRankStats(groupData, pairwiseResults);
             }
 
+            window.latestSurvivalExport = { groups: groupData, pairwiseResults };
             displayResults(medianResults, allDatasets, statsHtml);
         });
     }
@@ -339,12 +395,18 @@ document.addEventListener("DOMContentLoaded", function() {
                     <canvas id="survivalChart"></canvas>
                 </div>
                 <div style="text-align: right; margin: 0;">
+                    <button type="button" onclick="window.downloadSurvivalResults()" style="
+                        background-color: #0056b3; color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-size: 0.85rem; font-weight: 600; margin-right: 6px;
+                    ">
+                        Download Results CSV
+                    </button>
                     <button type="button" onclick="window.downloadChart()" style="
                         background-color: #2c3e50; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; font-weight: 500; display: inline-flex; align-items: center; gap: 5px;
                     ">
                         <span>📥</span> Download Graph
                     </button>
                 </div>
+                <p style="margin: 0; font-size: 0.8rem; color: #666;">The CSV includes entered observations, group summaries, Kaplan–Meier estimates with 95% confidence intervals, and pairwise results. It is generated in your browser and is not uploaded.</p>
             </div>
         `;
 
@@ -409,7 +471,7 @@ document.addEventListener("DOMContentLoaded", function() {
     // ==========================================
     // ★ 새로 추가된 통계 함수 (HR, 95% CI, P-value)
     // ==========================================
-    function calculateLogRankStats(groups) {
+    function calculateLogRankStats(groups, pairwiseResults = []) {
         let html = `<h4 style="margin: 15px 0 5px 0; color: #191c1d; font-size: 1rem;">📈 Pairwise Statistical Analysis (other groups vs ${escapeHtml(groups[0].name)})</h4>`;
         html += `<div style="overflow-x: auto; border: 1px solid #e1e3e4; border-radius: 8px;">
                  <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 0.9rem;">
@@ -432,6 +494,11 @@ document.addEventListener("DOMContentLoaded", function() {
                 hrLower: cox.converged ? cox.hrLower : NaN,
                 hrUpper: cox.converged ? cox.hrUpper : NaN
             };
+            pairwiseResults.push({
+                comparison: `${group2.name} vs ${group1.name}`,
+                hr: res.hr, hrLower: res.hrLower, hrUpper: res.hrUpper,
+                chisq: res.chisq, p: res.p
+            });
             const pStyle = res.p < 0.05 ? "font-weight: bold; color: #0056b3;" : "color: #414754;";
             const pVal = res.p < 0.001 ? "&lt; 0.001" : res.p.toFixed(4);
             
@@ -608,3 +675,4 @@ document.addEventListener("DOMContentLoaded", function() {
         return p;
     }
 });
+
