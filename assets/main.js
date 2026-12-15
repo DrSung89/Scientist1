@@ -386,6 +386,21 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
 // ====================================================
     // 6. Protein Quantification (Western Prep)
     // ====================================================
+    // Protein assay mode-specific inputs
+    const proteinModes = document.querySelectorAll('input[name="prot-mode"]');
+    const updateProteinModeInputs = () => {
+        const modeInput = document.querySelector('input[name="prot-mode"]:checked');
+        const standardMode = modeInput && modeInput.value === 'std';
+        const standardInputs = document.getElementById('std-inputs');
+        const dilutionInput = document.getElementById('std-dilution-factor');
+        const relativeInputs = document.getElementById('rel-inputs');
+        if (standardInputs) standardInputs.classList.toggle('hidden', !standardMode);
+        if (dilutionInput) dilutionInput.classList.toggle('hidden', !standardMode);
+        if (relativeInputs) relativeInputs.classList.toggle('hidden', standardMode);
+    };
+    proteinModes.forEach(mode => mode.addEventListener('change', updateProteinModeInputs));
+    updateProteinModeInputs();
+
     const pbtn = document.getElementById('calculate-protein');
     if (pbtn) pbtn.addEventListener('click', () => {
         const mode = document.querySelector('input[name="prot-mode"]:checked').value;
@@ -430,6 +445,13 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
             }
             if (!Number.isFinite(tMass) || tMass <= 0) {
                 resDiv.innerHTML = "<span style='color:#b91c1c; background:#fee2e2; padding:10px; display:block; border-radius:4px;'>🚨 Target mass must be greater than zero in Standard Curve mode.</span>";
+                resDiv.style.display = 'block';
+                if(resDiv.classList.contains('hidden')) resDiv.classList.remove('hidden');
+                return;
+            }
+            const dilutionFactor = Number(document.getElementById('prot-dilution-factor').value);
+            if (!Number.isFinite(dilutionFactor) || dilutionFactor <= 0) {
+                resDiv.innerHTML = "<span style='color:#b91c1c; background:#fee2e2; padding:10px; display:block; border-radius:4px;'>🚨 The pre-assay sample dilution factor must be greater than zero in Standard Curve mode.</span>";
                 resDiv.style.display = 'block';
                 if(resDiv.classList.contains('hidden')) resDiv.classList.remove('hidden');
                 return;
@@ -481,9 +503,12 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
                         <strong style="color:${r2Color};">R² = ${r2.toFixed(4)}</strong> ${r2Warning}
                      </div>`;
 
+            html += `<div style="margin-bottom:15px; padding:15px; background:#f8fafc; border-left:4px solid #3b82f6; border-radius:4px;">
+                        <strong>Pre-assay sample dilution factor:</strong> ×${dilutionFactor}; concentrations and loading volumes are corrected to original lysate.
+                     </div>`;
             html += `<table class="chi-table" style="background:#fff;">
                         <tr style="background:#f1f5f9;">
-                            <th>Sample</th><th>O.D.</th><th>Conc.<br><span style="font-size:0.8em;color:#666;">(µg/µL)</span></th>
+                            <th>Sample</th><th>O.D.</th><th>Conc.<br><span style="font-size:0.8em;color:#666;">(original lysate µg/µL)</span></th>
                             <th style="color:#2563eb;">Sample<br><span style="font-size:0.8em;">(µL)</span></th>
                             <th style="color:#059669;">Buffer<br><span style="font-size:0.8em;">(µL)</span></th>
                             <th style="color:#d97706;">${dyeX}X Dye<br><span style="font-size:0.8em;">(µL)</span></th>
@@ -491,7 +516,7 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
                         </tr>`;
 
             samples.forEach((od, i) => {
-                const conc = (od - intercept) / slope;
+                const conc = ((od - intercept) / slope) * dilutionFactor;
                 const outsideRange = od < minStandardOD || od > maxStandardOD;
                 const estimateValid = !outsideRange && Number.isFinite(conc) && conc > 0;
                 let warnMsg = '';
