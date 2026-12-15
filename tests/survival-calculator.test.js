@@ -15,10 +15,7 @@ const csv = (() => {
   assert.notEqual(start, -1, "survival CSV builder exists");
   assert.ok(end > start, "survival CSV builder boundary exists");
   const context = {};
-  vm.runInNewContext(
-    source.slice(start, end) + "\\nglobalThis.buildSurvivalResultsCsv = buildSurvivalResultsCsv;",
-    context
-  );
+  vm.runInNewContext(source.slice(start, end) + "\\nglobalThis.buildSurvivalResultsCsv = buildSurvivalResultsCsv;", context);
   return context.buildSurvivalResultsCsv;
 })();
 
