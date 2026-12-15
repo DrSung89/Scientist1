@@ -19,9 +19,36 @@ const sandbox = {};
 vm.runInNewContext(`${source}\nglobalThis.chiSquarePValue = chiSquarePValue;\nglobalThis.formatChiSquarePValue = formatChiSquarePValue;`, sandbox);
 const chiSquarePValue = sandbox.chiSquarePValue;
 const formatChiSquarePValue = sandbox.formatChiSquarePValue;
+const riskMeasureStart = html.indexOf('function calculateRiskMeasures(a, b, c, d) {');
+const riskMeasureEnd = html.indexOf('\n        function formatRiskMeasure', riskMeasureStart);
+assert.ok(riskMeasureStart >= 0 && riskMeasureEnd > riskMeasureStart, 'risk measure function should exist in the calculator page');
+const riskSandbox = {};
+vm.runInNewContext(`${html.slice(riskMeasureStart, riskMeasureEnd)}\nglobalThis.calculateRiskMeasures = calculateRiskMeasures;`, riskSandbox);
+const calculateRiskMeasures = riskSandbox.calculateRiskMeasures;
+
 const fisherSandbox = {};
 vm.runInNewContext(`${html.slice(fisherStart, fisherEnd)}\nglobalThis.fisherExactTwoSided = fisherExactTwoSided;`, fisherSandbox);
 const fisherExactTwoSided = fisherSandbox.fisherExactTwoSided;
+
+test('2x2 risk measures and Wald intervals match reference calculations', () => {
+  const result = calculateRiskMeasures(10, 20, 5, 25);
+  assert.equal(result.oddsRatio, 2.5);
+  assert.ok(Math.abs(result.oddsRatioCI.lower - Math.exp(Math.log(2.5) - 1.959963984540054 * Math.sqrt(0.39))) < 1e-12);
+  assert.ok(Math.abs(result.oddsRatioCI.upper - Math.exp(Math.log(2.5) + 1.959963984540054 * Math.sqrt(0.39))) < 1e-12);
+  assert.equal(result.riskRatio, 2);
+  assert.ok(Math.abs(result.riskDifference - 1 / 6) < 1e-12);
+  assert.ok(result.riskRatioCI.lower < 2 && result.riskRatioCI.upper > 2);
+  assert.ok(result.riskDifferenceCI.lower < result.riskDifference && result.riskDifferenceCI.upper > result.riskDifference);
+});
+
+test('2x2 effect measures display boundary estimates and suppress zero-cell Wald intervals', () => {
+  const result = calculateRiskMeasures(0, 10, 5, 5);
+  assert.equal(result.oddsRatio, 0);
+  assert.equal(result.riskRatio, 0);
+  assert.ok(Number.isNaN(result.oddsRatioCI.lower));
+  assert.equal(calculateRiskMeasures(10, 0, 0, 10).oddsRatio, Infinity);
+  assert.equal(calculateRiskMeasures(0, 0, 1, 1), null);
+});
 
 test('Fisher two-sided exact test matches probability-ordering reference tables', () => {
   assert.ok(Math.abs(fisherExactTwoSided(1, 9, 11, 3) - 0.0027594561852200836) < 1e-12);
@@ -79,7 +106,7 @@ test('clearChiSquareResults clears stale results before a new calculation', () =
   assert.ok(start >= 0 && end > start, 'result-reset helper should exist before calcChi');
 
   const elements = {};
-  const ids = ['result-area', 'warning-msg', 'exp-a', 'exp-b', 'exp-c', 'exp-d', 'p-val', 'sig-msg', 'chi-stat', 'cramers-v', 'fisher-p'];
+  const ids = ['result-area', 'warning-msg', 'exp-a', 'exp-b', 'exp-c', 'exp-d', 'p-val', 'sig-msg', 'chi-stat', 'cramers-v', 'fisher-p', 'odds-ratio', 'odds-ratio-ci', 'risk-ratio', 'risk-ratio-ci', 'risk-difference', 'risk-difference-ci'];
   for (const id of ids) {
     elements[id] = { innerText: 'stale result', style: { display: 'block' } };
   }
@@ -92,7 +119,7 @@ test('clearChiSquareResults clears stale results before a new calculation', () =
   for (const id of ['exp-a', 'exp-b', 'exp-c', 'exp-d']) {
     assert.equal(elements[id].innerText, 'Exp: -');
   }
-  for (const id of ['p-val', 'sig-msg', 'chi-stat', 'cramers-v', 'fisher-p']) {
+  for (const id of ['p-val', 'sig-msg', 'chi-stat', 'cramers-v', 'fisher-p', 'odds-ratio', 'odds-ratio-ci', 'risk-ratio', 'risk-ratio-ci', 'risk-difference', 'risk-difference-ci']) {
     assert.equal(elements[id].innerText, '');
   }
 });
