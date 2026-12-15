@@ -19,6 +19,20 @@ const csv = (() => {
   return context.buildSurvivalResultsCsv;
 })();
 
+const csv = (() => {
+  const start = source.indexOf("function buildSurvivalResultsCsv");
+  const end = source.indexOf("\nwindow.downloadSurvivalResults", start);
+  assert.notEqual(start, -1, "survival CSV builder exists");
+  assert.ok(end > start, "survival CSV builder boundary exists");
+  const context = {};
+  vm.runInNewContext(
+    source.slice(start, end) + "\nglobalThis.buildSurvivalResultsCsv = buildSurvivalResultsCsv;",
+    context
+  );
+  return context.buildSurvivalResultsCsv;
+})();
+
+
 function loadFunctions(startMarker, endMarker, exportStatement) {
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start);
@@ -82,6 +96,36 @@ test("pairwise statistics can be captured for the CSV export", () => {
   assert.equal(rows[0].comparison, "Treatment vs Control");
   assert.ok(Number.isFinite(rows[0].p));
 });
+
+test("survival results CSV contains summaries, KM steps, input rows, and pairwise statistics", () => {
+  const output = csv([
+    {
+      name: 'Control, "A"',
+      data: [{ time: 1, status: 1 }, { time: 2.5, status: 0 }],
+      km: { median: 1, points: [{ x: 0, y: 1, lower: 1, upper: 1 }, { x: 1, y: 0.5, lower: 0.1, upper: 0.9 }] }
+    }
+  ], [{ comparison: "Treatment vs Control", hr: 0.5, hrLower: 0.2, hrUpper: 1.2, chisq: 2.4, p: 0.1213 }]);
+  assert.ok(output.startsWith("\uFEFF"), "CSV should include a UTF-8 BOM for spreadsheet compatibility");
+  assert.match(output, /"group_summary","Control, ""A""".*2,1,1,1/);
+  assert.match(output, /"km_step","Control, ""A""",1,.*0\.5,0\.1,0\.9/);
+  assert.match(output, /"input_observation","Control, ""A""",2\.5,0/);
+  assert.match(output, /"pairwise_comparison".*"Treatment vs Control",0\.5,0\.2,1\.2,2\.4,0\.1213/);
+});
+
+test("survival results CSV neutralizes spreadsheet formulas in group labels", () => {
+  const output = csv([
+    { name: "=HYPERLINK(\"https://example.com\")", data: [{ time: 1, status: 0 }], km: { median: "Not Reached", points: [] } }
+  ], []);
+  assert.match(output, /"'=HYPERLINK\(""https:\/\/example\.com""\)"/);
+});
+
+test("survival results offer a local CSV download with its contents explained", () => {
+  assert.match(source, /window\.downloadSurvivalResults\s*=\s*function/);
+  assert.match(source, /onclick="window\.downloadSurvivalResults\(\)"/);
+  assert.match(source, /entered observations, group summaries, Kaplan–Meier estimates with 95% confidence intervals, and pairwise results/i);
+  assert.match(source, /generated in your browser and is not uploaded/i);
+});
+
 
 const km = loadFunctions(
   "function calculateSingleKM",
@@ -472,12 +516,17 @@ test("displayed pairwise HR comes from the Cox model, not the log-rank approxima
     { time: 6, status: 0 }, { time: 7, status: 0 },
     { time: 8, status: 1 }, { time: 9, status: 0 }
   ];
+  const exportRows = [];
   const html = context.calculateLogRankStats([
     { name: "Control", data: group1 },
     { name: "Treatment", data: group2 }
-  ]);
+  ], exportRows);
   assert.match(html, /0\.590 \(0\.131 - 2\.66\)/);
   assert.doesNotMatch(html, /0\.58 \(/, "must not display the old score-based approximation");
+  assert.equal(exportRows.length, 1);
+  assert.equal(exportRows[0].comparison, "Treatment vs Control");
+  assert.ok(Math.abs(exportRows[0].hr - 0.590) < 0.001, "export uses the displayed Cox model HR");
+  assert.ok(Number.isFinite(exportRows[0].p), "export includes the pairwise log-rank p-value");
 });
 
 
