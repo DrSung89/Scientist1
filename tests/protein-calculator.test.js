@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync('assets/main.js', 'utf8');
 
-function calculate(values = {}, mode = 'std') {
+function calculate(values = {}, mode = 'std', returnElements = false) {
   let ready;
   let click;
   const defaults = {
@@ -15,9 +15,13 @@ function calculate(values = {}, mode = 'std') {
     'prot-sample-od': '0.3, 0.5',
     'prot-blank-od': '0.1',
     'prot-target-mass': '10',
+    'prot-dilution-factor': '1',
     'prot-total-vol': '20',
     'prot-dye-x': '5',
     'prot-replicates': '1',
+    'std-inputs': null,
+    'std-dilution-factor': null,
+    'rel-inputs': null,
     'protein-result': null,
     'calculate-protein': null
   };
@@ -30,7 +34,8 @@ function calculate(values = {}, mode = 'std') {
       disabled: false,
       classList: {
         contains() { return false; },
-        remove() {}
+        remove() {},
+        toggle(name, hidden) { this.hidden = hidden; }
       },
       addEventListener(event, callback) {
         if (id === 'calculate-protein' && event === 'click') click = callback;
@@ -65,7 +70,7 @@ function calculate(values = {}, mode = 'std') {
   ready();
   assert.equal(typeof click, 'function', 'protein calculator should register a click handler');
   click();
-  return elements['protein-result'].innerHTML;
+  return returnElements ? elements : elements['protein-result'].innerHTML;
 }
 
 test('standard curve regression recovers a known concentration and calculates loading volumes', () => {
@@ -77,6 +82,21 @@ test('standard curve regression recovers a known concentration and calculates lo
   assert.match(result, /10\.00/);
   assert.match(result, /6\.00/);
   assert.match(result, /4\.00/);
+});
+
+test('standard curve applies pre-assay dilution factor to original concentration and loading recipe', () => {
+  const result = calculate({ 'prot-dilution-factor': '5', 'prot-sample-od': '0.3' });
+  assert.match(result, /Pre-assay sample dilution factor:<\/strong> ×5/);
+  assert.match(result, /original lysate µg\/µL/);
+  // The measured 1 µg/µL is corrected to 5 µg/µL; 10 µg therefore needs 2 µL.
+  assert.match(result, /<td>5\.00<\/td>/);
+  assert.match(result, /<td style="color:#2563eb; font-weight:bold;">2\.00/);
+  assert.match(result, /<td style="color:#059669;">14\.00<\/td>/);
+});
+
+test('standard curve rejects non-positive pre-assay dilution factors', () => {
+  assert.match(calculate({ 'prot-dilution-factor': '0' }), /dilution factor must be greater than zero/i);
+  assert.match(calculate({ 'prot-dilution-factor': 'invalid' }), /dilution factor must be greater than zero/i);
 });
 
 test('low R-squared prompts review without attributing the cause only to pipetting', () => {
@@ -92,6 +112,18 @@ test('replicate multiplier scales all recipe components and final volume', () =>
   assert.match(result, /18\.00/);
   assert.match(result, /12\.00/);
   assert.match(result, /60\.00/);
+});
+
+test('protein mode selection shows the matching standard or relative inputs', () => {
+  const standard = calculate({}, 'std', true);
+  assert.equal(standard['std-inputs'].classList.hidden, false);
+  assert.equal(standard['std-dilution-factor'].classList.hidden, false);
+  assert.equal(standard['rel-inputs'].classList.hidden, true);
+
+  const relative = calculate({}, 'rel', true);
+  assert.equal(relative['std-inputs'].classList.hidden, true);
+  assert.equal(relative['std-dilution-factor'].classList.hidden, true);
+  assert.equal(relative['rel-inputs'].classList.hidden, false);
 });
 
 test('relative quantification subtracts blank and normalizes sample volumes', () => {
