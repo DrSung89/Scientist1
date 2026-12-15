@@ -1,3 +1,6 @@
+// ==========================================
+// 0. 다운로드 함수 (전역 window 객체에 등록)
+// ==========================================
 function buildSurvivalResultsCsv(groups, pairwiseResults) {
     const headers = [
         "record_type", "group", "time", "status", "n", "events", "censored",
@@ -8,8 +11,8 @@ function buildSurvivalResultsCsv(groups, pairwiseResults) {
     const serialize = value => {
         if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
         let text = value == null ? "" : String(value);
-        if (/^[\s\u0000-\u001f]*[=+\-@]/.test(text)) text = "'" + text;
-        return `"${text.replace(/"/g, '""')}"`;
+        if (/^[\\s\\u0000-\\u001f]*[=+\\-@]/.test(text)) text = "'" + text;
+        return '"' + text.replace(/"/g, '""') + '"';
     };
     const rows = [headers];
     for (const group of groups) {
@@ -30,12 +33,9 @@ function buildSurvivalResultsCsv(groups, pairwiseResults) {
             comparison.chisq, comparison.p
         ]);
     }
-    return "\uFEFF" + rows.map(row => row.map(serialize).join(",")).join("\r\n");
+    return "\\uFEFF" + rows.map(row => row.map(serialize).join(",")).join("\\r\\n");
 }
 
-// ==========================================
-// Download functions (registered on window)
-// ==========================================
 window.downloadSurvivalResults = function() {
     const snapshot = window.latestSurvivalExport;
     if (!snapshot) { alert("Run a valid survival analysis before downloading results."); return; }
@@ -675,4 +675,3 @@ document.addEventListener("DOMContentLoaded", function() {
         return p;
     }
 });
-
