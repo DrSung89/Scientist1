@@ -288,6 +288,12 @@
                             <span id="effect-size" class="text-primary font-bold ml-1 font-mono"></span>
                         </div>
                     </div>
+
+                    <div class="mt-6 flex flex-col sm:flex-row sm:items-center gap-3">
+                        <button type="button" onclick="window.downloadTTestResults()" class="bg-primary text-on-primary px-5 py-3 rounded-lg font-headline font-bold hover:opacity-90">Download Results CSV</button>
+                        <p class="text-xs text-on-surface-variant">Includes the entered observations and full-precision analysis results. The file is generated in your browser and is not uploaded.</p>
+                    </div>
+
                 </div>
             </div>
         </section>
@@ -539,6 +545,61 @@
             };
         }
 
+        function buildTTestResultsCsv(snapshot) {
+            const headers = ["record_type", "analysis_type", "group", "measure", "value", "unit", "pair_id", "condition_a_value", "condition_b_value"];
+            const serialize = value => {
+                if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+                let text = value == null ? '' : String(value);
+                if (/^[\s\u0000-\u001f]*[=+\-@]/.test(text)) text = "'" + text;
+                return '"' + text.replace(/"/g, '""') + '"';
+            };
+            const rows = [headers, ["analysis", snapshot.analysisType, "", "mean_difference", snapshot.meanDifference]];
+            if (Number.isFinite(snapshot.referenceMean)) rows.push(["analysis", snapshot.analysisType, "", "reference_mean", snapshot.referenceMean]);
+            for (const group of snapshot.groups) {
+                rows.push(["group_summary", snapshot.analysisType, group.name, "n", group.values.length]);
+                rows.push(["group_summary", snapshot.analysisType, group.name, "mean", group.mean]);
+                rows.push(["group_summary", snapshot.analysisType, group.name, "standard_deviation", group.sd]);
+                rows.push(["group_summary", snapshot.analysisType, group.name, "standard_error", group.se]);
+            }
+            for (const result of snapshot.tests) {
+                rows.push(["test_result", snapshot.analysisType, "", result.name + " t_statistic", result.t]);
+                rows.push(["test_result", snapshot.analysisType, "", result.name + " degrees_of_freedom", result.df]);
+                rows.push(["test_result", snapshot.analysisType, "", result.name + " p_value", result.pValue]);
+                rows.push(["test_result", snapshot.analysisType, "", result.name + " confidence_interval_lower", result.ciLow]);
+                rows.push(["test_result", snapshot.analysisType, "", result.name + " confidence_interval_upper", result.ciHigh]);
+            }
+            for (const metric of snapshot.metrics) rows.push(["effect_or_diagnostic", snapshot.analysisType, "", metric.name, metric.value]);
+            if (snapshot.paired) {
+                for (let i = 0; i < snapshot.groups[0].values.length; i++) {
+                    rows.push(["paired_observation", snapshot.analysisType, "", "A_minus_B", snapshot.groups[0].values[i] - snapshot.groups[1].values[i], "", i + 1, snapshot.groups[0].values[i], snapshot.groups[1].values[i]]);
+                }
+            } else {
+                for (const group of snapshot.groups) {
+                    group.values.forEach(value => rows.push(["observation", snapshot.analysisType, group.name, "raw_value", value, "", "", "", ""]));
+                }
+            }
+            return "\uFEFF" + rows.map(row => [...row, ...Array(headers.length - row.length).fill("")].map(serialize).join(",")).join("\r\n");
+        }
+
+        window.downloadTTestResults = function() {
+            const snapshot = window.latestTTestExport;
+            if (!snapshot) { alert("Run a valid t-test analysis before downloading results."); return; }
+            try {
+                const blob = new Blob([buildTTestResultsCsv(snapshot)], { type: "text/csv;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.download = "t-test-results.csv";
+                link.href = url;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 0);
+            } catch (e) {
+                alert("Results download failed.");
+                console.error(e);
+            }
+        };
+
         function updateAnalysisMode() {
             clearTTestResults();
             const mode = document.getElementById('analysis-type').value;
@@ -563,6 +624,7 @@
         function clearTTestResults() {
             const resultArea = document.getElementById('result-area');
             if (resultArea) resultArea.style.display = 'none';
+            if (typeof window !== 'undefined') window.latestTTestExport = null;
         }
 
         function runAnalysis() {
@@ -615,6 +677,15 @@
                 document.getElementById('ci-one-sample').innerText = `[${oneSample.ciLow.toFixed(3)} , ${oneSample.ciHigh.toFixed(3)}]`;
                 document.getElementById('mean-diff').innerText = oneSample.meanDifference.toFixed(3);
                 document.getElementById('effect-size').innerText = oneSample.cohensD.toFixed(3);
+                if (typeof window !== 'undefined') window.latestTTestExport = {
+                                    analysisType: 'one-sample',
+                                    groups: [{ name: 'Sample', values: A, mean: oneSample.mean, sd, se: oneSample.standardError }],
+                                    tests: [{ name: 'One-sample t-test', t: oneSample.t, df: oneSample.df, pValue: oneSample.pValue, ciLow: oneSample.ciLow, ciHigh: oneSample.ciHigh }],
+                                    meanDifference: oneSample.meanDifference,
+                                    referenceMean,
+                                    metrics: [{ name: "Cohen's d", value: oneSample.cohensD }],
+                                    paired: false
+                                };
                 document.getElementById('result-area').style.display = 'block';
                 return;
             }
@@ -669,6 +740,17 @@
                 document.getElementById('ci-paired').innerText = `[${paired.ciLow.toFixed(3)} , ${paired.ciHigh.toFixed(3)}]`;
                 document.getElementById('mean-diff').innerText = diff.toFixed(3);
                 document.getElementById('effect-size').innerText = paired.cohensDz.toFixed(3);
+                if (typeof window !== 'undefined') window.latestTTestExport = {
+                                    analysisType: 'paired',
+                                    groups: [
+                                        { name: 'Condition A', values: A, mean: m1, sd: sd1, se: se1 },
+                                        { name: 'Condition B', values: B, mean: m2, sd: sd2, se: se2 }
+                                    ],
+                                    tests: [{ name: 'Paired t-test', t: paired.t, df: paired.df, pValue: paired.pValue, ciLow: paired.ciLow, ciHigh: paired.ciHigh }],
+                                    meanDifference: paired.meanDifference,
+                                    metrics: [{ name: "Cohen's dz", value: paired.cohensDz }],
+                                    paired: true
+                                };
                 document.getElementById('result-area').style.display = 'block';
                 return;
             }
@@ -742,6 +824,30 @@
 
             document.getElementById('mean-diff').innerText = diff.toFixed(3);
             document.getElementById('effect-size').innerText = cohens_d.toFixed(3);
+                if (typeof window !== 'undefined') window.latestTTestExport = {
+                                analysisType: 'independent',
+                                groups: [
+                                    { name: 'Group A', values: A, mean: m1, sd: sd1, se: se1 },
+                                    { name: 'Group B', values: B, mean: m2, sd: sd2, se: se2 }
+                                ],
+                                tests: [
+                                    { name: "Student's t-test", t: t_student, df: df_student, pValue: p_student, ciLow: ci_low_student, ciHigh: ci_hi_student },
+                                    { name: "Welch's t-test", t: t_welch, df: df_welch, pValue: p_welch, ciLow: ci_low_welch, ciHigh: ci_hi_welch }
+                                ],
+                                meanDifference: diff,
+                                metrics: [
+                                    { name: "Cohen's d", value: cohens_d },
+                                    ...(fDiagnostic ? [
+                                        { name: 'F-test statistic', value: fDiagnostic.f },
+                                        { name: 'F-test numerator degrees of freedom', value: fDiagnostic.df1 },
+                                        { name: 'F-test denominator degrees of freedom', value: fDiagnostic.df2 },
+                                        { name: 'F-test p-value', value: fDiagnostic.pValue }
+                                    ] : [])
+                                ],
+                                paired: false
+                            };
+                
+                            // 결과창 보이기
 
             // 결과창 보이기
             document.getElementById('result-area').style.display = 'block';
