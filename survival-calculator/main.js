@@ -11,7 +11,7 @@ function buildSurvivalResultsCsv(groups, pairwiseResults) {
     const serialize = value => {
         if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
         let text = value == null ? "" : String(value);
-        if (/^[\\s\\u0000-\\u001f]*[=+\\-@]/.test(text)) text = "'" + text;
+        if (/^[\s\u0000-\u001f]*[=+\-@]/.test(text)) text = "'" + text;
         return '"' + text.replace(/"/g, '""') + '"';
     };
     const rows = [headers];
@@ -33,7 +33,7 @@ function buildSurvivalResultsCsv(groups, pairwiseResults) {
             comparison.chisq, comparison.p
         ]);
     }
-    return "\\uFEFF" + rows.map(row => row.map(serialize).join(",")).join("\\r\\n");
+    return "\uFEFF" + rows.map(row => row.map(serialize).join(",")).join("\r\n");
 }
 
 window.downloadSurvivalResults = function() {
@@ -211,6 +211,7 @@ document.addEventListener("DOMContentLoaded", function() {
     if(calcBtn) {
         calcBtn.addEventListener("click", function() {
             clearSurvivalResults();
+
             window.latestSurvivalExport = null;
             const numGroups = parseInt(numGroupsSelect.value);
             const allDatasets = [];
@@ -247,6 +248,8 @@ document.addEventListener("DOMContentLoaded", function() {
                 if (data.length === 0) continue;
 
                 const kmResult = calculateSingleKM(data);
+
+
                 groupData.push({ name: groupName, data: data, km: kmResult });
                 const groupColor = colors[(g-1) % 4];
                 const ciColor = groupColor === '#007bff' ? 'rgba(0, 123, 255, 0.12)'
@@ -394,19 +397,21 @@ document.addEventListener("DOMContentLoaded", function() {
                 <div style="position: relative; height: 350px; width: 100%; margin: 15px 0;">
                     <canvas id="survivalChart"></canvas>
                 </div>
+                <p style="margin: 0; font-size: 0.8rem; color: #666;">The CSV includes entered observations, group summaries, Kaplan–Meier estimates with 95% confidence intervals, and pairwise results. It is generated in your browser and is not uploaded.</p>
+
                 <div style="text-align: right; margin: 0;">
                     <button type="button" onclick="window.downloadSurvivalResults()" style="
                         background-color: #0056b3; color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-size: 0.85rem; font-weight: 600; margin-right: 6px;
                     ">
                         Download Results CSV
                     </button>
+
                     <button type="button" onclick="window.downloadChart()" style="
                         background-color: #2c3e50; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; font-weight: 500; display: inline-flex; align-items: center; gap: 5px;
                     ">
                         <span>📥</span> Download Graph
                     </button>
                 </div>
-                <p style="margin: 0; font-size: 0.8rem; color: #666;">The CSV includes entered observations, group summaries, Kaplan–Meier estimates with 95% confidence intervals, and pairwise results. It is generated in your browser and is not uploaded.</p>
             </div>
         `;
 
