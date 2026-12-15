@@ -11,16 +11,6 @@ const source = fs.readFileSync(
 
 const csv = (() => {
   const start = source.indexOf("function buildSurvivalResultsCsv");
-  const end = source.indexOf("\\nwindow.downloadSurvivalResults", start);
-  assert.notEqual(start, -1, "survival CSV builder exists");
-  assert.ok(end > start, "survival CSV builder boundary exists");
-  const context = {};
-  vm.runInNewContext(source.slice(start, end) + "\\nglobalThis.buildSurvivalResultsCsv = buildSurvivalResultsCsv;", context);
-  return context.buildSurvivalResultsCsv;
-})();
-
-const csv = (() => {
-  const start = source.indexOf("function buildSurvivalResultsCsv");
   const end = source.indexOf("\nwindow.downloadSurvivalResults", start);
   assert.notEqual(start, -1, "survival CSV builder exists");
   assert.ok(end > start, "survival CSV builder boundary exists");
@@ -43,59 +33,6 @@ function loadFunctions(startMarker, endMarker, exportStatement) {
   vm.runInNewContext(snippet + "\n" + exportStatement, context);
   return context;
 }
-
-
-test("survival results CSV contains summaries, KM steps, input rows, and pairwise statistics", () => {
-  const output = csv([
-    {
-      name: 'Control, "A"',
-      data: [{ time: 1, status: 1 }, { time: 2.5, status: 0 }],
-      km: { median: 1, points: [{ x: 0, y: 1, lower: 1, upper: 1 }, { x: 1, y: 0.5, lower: 0.1, upper: 0.9 }] }
-    }
-  ], [{ comparison: "Treatment vs Control", hr: 0.5, hrLower: 0.2, hrUpper: 1.2, chisq: 2.4, p: 0.1213 }]);
-  assert.ok(output.startsWith("\\uFEFF"), "CSV should include a UTF-8 BOM for spreadsheet compatibility");
-  assert.match(output, /"group_summary","Control, ""A""".*2,1,1,1/);
-  assert.match(output, /"km_step","Control, ""A""",1,.*0\\.5,0\\.1,0\\.9/);
-  assert.match(output, /"input_observation","Control, ""A""",2\\.5,0/);
-  assert.match(output, /"pairwise_comparison".*"Treatment vs Control",0\\.5,0\\.2,1\\.2,2\\.4,0\\.1213/);
-});
-
-test("survival results CSV neutralizes spreadsheet formulas in group labels", () => {
-  const output = csv([
-    { name: "=HYPERLINK(\\"https://example.com\\")", data: [{ time: 1, status: 0 }], km: { median: "Not Reached", points: [] } }
-  ], []);
-  assert.match(output, /"'=HYPERLINK\\(""https:\\/\\/example\\.com""\\)"/);
-});
-
-test("survival results offer a local CSV download with its contents explained", () => {
-  assert.match(source, /window\\.downloadSurvivalResults\\s*=\\s*function/);
-  assert.match(source, /onclick="window\\.downloadSurvivalResults\\(\\)"/);
-  assert.match(source, /entered observations, group summaries, Kaplan–Meier estimates with 95% confidence intervals, and pairwise results/i);
-  assert.match(source, /generated in your browser and is not uploaded/i);
-});
-
-test("pairwise statistics can be captured for the CSV export", () => {
-  const start = source.indexOf("function calculateLogRankStats");
-  const end = source.indexOf("\\n    function runLogRank", start);
-  assert.ok(start >= 0 && end > start);
-  const context = {
-    formatHRValue: value => Number(value).toPrecision(3),
-    runLogRank: logRankContext.runLogRank,
-    fitCoxHR: logRankContext.fitCoxHR,
-    escapeHtml: value => String(value).replace(/[&<>"']/g, char => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    })[char])
-  };
-  vm.runInNewContext(source.slice(start, end) + "\\nglobalThis.calculateLogRankStats = calculateLogRankStats;", context);
-  const rows = [];
-  context.calculateLogRankStats([
-    { name: "Control", data: [{ time: 1, status: 1 }, { time: 3, status: 0 }, { time: 5, status: 1 }] },
-    { name: "Treatment", data: [{ time: 2, status: 1 }, { time: 4, status: 0 }, { time: 6, status: 1 }] }
-  ], rows);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].comparison, "Treatment vs Control");
-  assert.ok(Number.isFinite(rows[0].p));
-});
 
 test("survival results CSV contains summaries, KM steps, input rows, and pairwise statistics", () => {
   const output = csv([
