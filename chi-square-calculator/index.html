@@ -207,6 +207,13 @@
                                 <span>Fisher's Exact Test (two-sided):</span> <strong id="fisher-p" class="text-primary"></strong>
                             </div>
                             <p class="sm:col-span-2 text-xs text-outline leading-relaxed">Fisher's test conditions on the observed row and column totals. Its two-sided p-value sums fixed-margin tables no more probable than the observed table. Total count is limited to 100,000 for responsive exact calculation.</p>
+                            <div class="sm:col-span-2 bg-surface p-3 rounded border border-outline-variant/20 flex flex-wrap gap-2 justify-between"><span>Experimental vs Control Odds Ratio:</span><strong id="odds-ratio" class="text-primary"></strong></div>
+                            <div class="sm:col-span-2 text-xs text-outline">Approximate 95% Wald CI: <span id="odds-ratio-ci"></span></div>
+                            <div class="sm:col-span-2 bg-surface p-3 rounded border border-outline-variant/20 flex justify-between"><span>Experimental vs Control Risk Ratio:</span><strong id="risk-ratio" class="text-primary"></strong></div>
+                            <div class="sm:col-span-2 text-xs text-outline">Approximate 95% Wald CI: <span id="risk-ratio-ci"></span></div>
+                            <div class="sm:col-span-2 bg-surface p-3 rounded border border-outline-variant/20 flex justify-between"><span>Risk Difference (Experimental − Control):</span><strong id="risk-difference" class="text-primary"></strong></div>
+                            <div class="sm:col-span-2 text-xs text-outline">Approximate 95% Wald CI: <span id="risk-difference-ci"></span></div>
+                            <p class="sm:col-span-2 text-xs text-outline leading-relaxed">Effect measures compare the entered Experimental and Control rows for Event (+). Confidence intervals are approximate Wald intervals and are unavailable if any cell is zero. These measures describe association; they do not establish causation.</p>
                             
                             </div>
                         </div>
@@ -402,6 +409,56 @@
             return p < 0.00001 ? '<0.00001' : p.toFixed(5);
         }
 
+        function calculateRiskMeasures(a, b, c, d) {
+            if (![a, b, c, d].every(Number.isSafeInteger) || [a, b, c, d].some(value => value < 0) ||
+                a + b === 0 || c + d === 0 || a + c === 0 || b + d === 0) return null;
+            const experimentalTotal = a + b;
+            const controlTotal = c + d;
+            const experimentalRisk = a / experimentalTotal;
+            const controlRisk = c / controlTotal;
+            const oddsNumerator = a * d;
+            const oddsDenominator = b * c;
+            const oddsRatio = oddsDenominator === 0
+                ? (oddsNumerator === 0 ? NaN : Infinity)
+                : oddsNumerator / oddsDenominator;
+            const riskRatio = controlRisk === 0
+                ? (experimentalRisk === 0 ? NaN : Infinity)
+                : experimentalRisk / controlRisk;
+            const riskDifference = experimentalRisk - controlRisk;
+            const unavailable = { lower: NaN, upper: NaN };
+            if ([a, b, c, d].some(value => value === 0)) {
+                return { oddsRatio, oddsRatioCI: unavailable, riskRatio, riskRatioCI: unavailable, riskDifference, riskDifferenceCI: unavailable };
+            }
+            const z = 1.959963984540054;
+            const logOddsRatio = Math.log(oddsRatio);
+            const oddsMargin = z * Math.sqrt(1 / a + 1 / b + 1 / c + 1 / d);
+            const logRiskRatio = Math.log(riskRatio);
+            const riskMargin = z * Math.sqrt(1 / a - 1 / experimentalTotal + 1 / c - 1 / controlTotal);
+            const riskDifferenceSE = Math.sqrt(
+                experimentalRisk * (1 - experimentalRisk) / experimentalTotal +
+                controlRisk * (1 - controlRisk) / controlTotal
+            );
+            return {
+                oddsRatio,
+                oddsRatioCI: { lower: Math.exp(logOddsRatio - oddsMargin), upper: Math.exp(logOddsRatio + oddsMargin) },
+                riskRatio,
+                riskRatioCI: { lower: Math.exp(logRiskRatio - riskMargin), upper: Math.exp(logRiskRatio + riskMargin) },
+                riskDifference,
+                riskDifferenceCI: { lower: riskDifference - z * riskDifferenceSE, upper: riskDifference + z * riskDifferenceSE }
+            };
+        }
+
+        function formatRiskMeasure(value) {
+            if (Number.isNaN(value)) return 'Not estimable';
+            if (value === Infinity) return '∞';
+            return value.toFixed(3);
+        }
+
+        function formatWaldInterval(interval) {
+            if (!Number.isFinite(interval.lower) || !Number.isFinite(interval.upper)) return 'Not available (zero cell)';
+            return '[' + interval.lower.toFixed(3) + ', ' + interval.upper.toFixed(3) + ']';
+        }
+
         function clearChiSquareResults() {
             document.getElementById('result-area').style.display = 'none';
             document.getElementById('warning-msg').style.display = 'none';
@@ -409,7 +466,7 @@
             ['exp-a', 'exp-b', 'exp-c', 'exp-d'].forEach(id => {
                 document.getElementById(id).innerText = 'Exp: -';
             });
-            ['p-val', 'sig-msg', 'chi-stat', 'cramers-v', 'fisher-p'].forEach(id => {
+            ['p-val', 'sig-msg', 'chi-stat', 'cramers-v', 'fisher-p', 'odds-ratio', 'odds-ratio-ci', 'risk-ratio', 'risk-ratio-ci', 'risk-difference', 'risk-difference-ci'].forEach(id => {
                 document.getElementById(id).innerText = '';
             });
         }
@@ -467,10 +524,17 @@
             // P-value (df=1 for 2x2 table): calculate the upper tail directly.
             const pVal = chiSquarePValue(chiSq, 1);
             const fisherP = fisherExactTwoSided(a, b, c, d);
+            const riskMeasures = calculateRiskMeasures(a, b, c, d);
 
             // Output Formatting
             document.getElementById('p-val').innerText = formatChiSquarePValue(pVal);
             document.getElementById('fisher-p').innerText = formatChiSquarePValue(fisherP);
+            document.getElementById('odds-ratio').innerText = formatRiskMeasure(riskMeasures.oddsRatio);
+            document.getElementById('odds-ratio-ci').innerText = formatWaldInterval(riskMeasures.oddsRatioCI);
+            document.getElementById('risk-ratio').innerText = formatRiskMeasure(riskMeasures.riskRatio);
+            document.getElementById('risk-ratio-ci').innerText = formatWaldInterval(riskMeasures.riskRatioCI);
+            document.getElementById('risk-difference').innerText = formatRiskMeasure(riskMeasures.riskDifference);
+            document.getElementById('risk-difference-ci').innerText = formatWaldInterval(riskMeasures.riskDifferenceCI);
             
             const sigMsg = document.getElementById('sig-msg');
             if (pVal < 0.05) {
