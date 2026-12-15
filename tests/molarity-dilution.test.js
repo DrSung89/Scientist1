@@ -105,6 +105,12 @@ test('molarity calculator adjusts calculated concentration for reagent purity', 
   assert.match(result, /Adjusted for 98% reagent purity/);
 });
 
+test('molarity calculator adjusts calculated final volume for reagent purity', () => {
+  const result = molarity({ mw: 58.44, mass: 5.844, volume: null, concentration: 1000, 'conc-unit': 'mM', 'reagent-purity': 98 });
+  assert.match(result, /98\.000 mL/);
+  assert.match(result, /Adjusted for 98% reagent purity/);
+});
+
 test('molarity calculator rejects invalid purity percentages', () => {
   assert.match(molarity({ mass: 1, volume: 10, concentration: null, 'reagent-purity': 0 }), /purity must be greater than 0%/i);
   assert.match(molarity({ mass: 1, volume: 10, concentration: null, 'reagent-purity': 100.1 }), /purity must be greater than 0%/i);
