@@ -14,6 +14,8 @@ function hed(values = {}) {
     'species-a': 'Mouse',
     'dose-a': '10',
     'dose-a-unit': 'mpk',
+    'weight-a': '',
+    'weight-a-unit': 'kg',
     'species-b': 'Human',
     'weight-b': '',
     'weight-b-unit': 'kg',
@@ -72,6 +74,22 @@ test('HED converts an absolute source dose to mg/kg using the source species sta
   });
   assert.match(result, /0\.2mg parsed as <strong>10\.00 mg\/kg<\/strong>/);
   assert.match(result, /Equivalent Dose: <strong[^>]*>0\.8108 mg\/kg<\/strong>/);
+});
+
+test('HED converts absolute source dose using the actual source body weight when provided', () => {
+  const result = hed({
+    'dose-a': '0.2',
+    'dose-a-unit': 'mg',
+    'weight-a': '25',
+    'weight-a-unit': 'g'
+  });
+  assert.match(result, /0\.2mg parsed as <strong>8\.00 mg\/kg<\/strong> \(Using custom source wt: 0\.025kg\)/);
+  assert.match(result, /Equivalent Dose: <strong[^>]*>0\.6486 mg\/kg<\/strong>/);
+});
+
+test('HED rejects invalid source and target body weights instead of using a standard fallback', () => {
+  assert.match(hed({ 'dose-a-unit': 'mg', 'weight-a': '0' }), /Source body weight must be a valid number greater than zero/i);
+  assert.match(hed({ 'weight-b': 'invalid' }), /Target body weight must be a valid number/i);
 });
 
 test('HED applies a custom target body weight entered in grams', () => {
