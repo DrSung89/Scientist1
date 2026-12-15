@@ -139,6 +139,15 @@ test('dilution calculator rejects invalid inputs and impossible dilution volumes
   assert.match(dilution({ m1: 1, v1: null, m2: 2000, v2: 10 }), /exceeds the final volume/i);
 });
 
+test('dilution calculator rejects stock volumes larger than final volume when solving concentration', () => {
+  assert.match(dilution({ m1: 1, v1: 10, m2: null, v2: 1 }), /stock volume cannot exceed the final volume/i);
+  assert.match(dilution({ m1: null, v1: 10, m2: 1, v2: 1 }), /stock volume cannot exceed the final volume/i);
+});
+
+test('dilution calculator accepts equivalent stock and final volumes in different units', () => {
+  assert.match(dilution({ m1: 1, v1: 1, 'v1-unit': 'mL', m2: null, v2: 1000, 'v2-unit': 'uL' }), /1\.000 M/);
+});
+
 test('dilution calculator formats nanomolar results without losing the unit scale', () => {
   assert.match(dilution({ m1: 0.001, 'm1-unit': 'mM', v1: 1, m2: null, 'm2-unit': 'nM', v2: 1000 }), /1\.000 nM/);
 });
