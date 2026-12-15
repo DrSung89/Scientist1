@@ -279,7 +279,7 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
     if(hb) hb.addEventListener('click',()=>{
         // Km 값 및 표준 체중 (Standard Weights in kg)
         const km={"Mouse":3,"Hamster":5,"Rat":6,"Ferret":7,"Guinea Pig":8,"Rabbit":12,"Dog":20,"Monkey":12,"Marmoset":6,"Squirrel Monkey":7,"Baboon":20,"Micro Pig":27,"Mini Pig":35,"Human":37};
-        const stdW={"Mouse":0.02,"Hamster":0.08,"Rat":0.15,"Ferret":0.3,"Guinea Pig":0.4,"Rabbit":1.8,"Dog":10,"Monkey":3,"Marmoset":0.35,"Squirrel Monkey":1,"Baboon":12,"Micro Pig":20,"Mini Pig":35,"Human":60};
+        const stdW={"Mouse":0.02,"Hamster":0.08,"Rat":0.15,"Ferret":0.3,"Guinea Pig":0.4,"Rabbit":1.8,"Dog":10,"Monkey":3,"Marmoset":0.35,"Squirrel Monkey":0.6,"Baboon":12,"Micro Pig":20,"Mini Pig":40,"Human":60};
         
         const sA=document.getElementById('species-a').value;
         const dA=parseFloat(document.getElementById('dose-a').value);

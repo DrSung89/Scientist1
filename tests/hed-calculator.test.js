@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const source = fs.readFileSync('assets/main.js', 'utf8');
+const page = fs.readFileSync('hed-calculator/index.html', 'utf8');
 
 function hed(values = {}) {
   let onReady;
@@ -86,6 +87,23 @@ test('HED applies a custom target body weight entered in grams', () => {
 test('HED uses the target species standard weight when custom weight is blank', () => {
   const result = hed({ 'species-b': 'Rat' });
   assert.match(result, /Absolute Dose[\s\S]*?Standard 0\.15kg[\s\S]*?0\.7500 mg<\/strong>/);
+});
+
+test('HED uses FDA reference body weights for squirrel monkeys and mini pigs', () => {
+  const squirrelMonkeySource = hed({
+    'species-a': 'Squirrel Monkey',
+    'dose-a': '0.6',
+    'dose-a-unit': 'mg'
+  });
+  assert.match(squirrelMonkeySource, /Assuming standard Squirrel Monkey wt: 0\.6kg/);
+  assert.match(squirrelMonkeySource, /Equivalent Dose: <strong[^>]*>0\.1892 mg\/kg<\/strong>/);
+
+  const miniPigTarget = hed({ 'species-b': 'Mini Pig' });
+  assert.match(miniPigTarget, /Standard 40kg[\s\S]*?34\.2857 mg<\/strong>/);
+  assert.match(page, /<option value="Squirrel Monkey">Squirrel Monkey<\/option>/);
+  assert.match(page, /<option value="Mini Pig">Mini Pig<\/option>/);
+  assert.match(page, /Squirrel Monkey:<\/strong> 0\.6 kg/);
+  assert.match(page, /Mini Pig:<\/strong> 40 kg/);
 });
 
 test('HED rejects non-positive doses and non-positive custom target weights', () => {
