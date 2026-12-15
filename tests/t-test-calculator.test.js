@@ -4,6 +4,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const html = fs.readFileSync('t-test-calculator/index.html', 'utf8');
+const csvBuilder = (() => {
+  const context = {};
+  vm.runInNewContext(extractFunction('buildTTestResultsCsv') + '\nglobalThis.buildTTestResultsCsv = buildTTestResultsCsv;', context);
+  return context.buildTTestResultsCsv;
+})();
 
 function logGamma(z) {
   const coefficients = [
@@ -92,6 +97,61 @@ function extractFunction(name) {
   }
   assert.fail(name + ' should have a closing brace');
 }
+
+test('t-test CSV preserves one-sample observations, reference mean, and inference results', () => {
+  const output = csvBuilder({
+    analysisType: 'one-sample',
+    groups: [{ name: 'Sample', values: [2, 3, 4], mean: 3, sd: 1, se: 1 / Math.sqrt(3) }],
+    tests: [{ name: 'One-sample t-test', t: 1, df: 2, pValue: 0.42265, ciLow: 0.5168, ciHigh: 5.4832 }],
+    meanDifference: 1, referenceMean: 2, metrics: [{ name: "Cohen's d", value: 1 }], paired: false
+  });
+  assert.ok(output.startsWith('\uFEFF'));
+  assert.match(output, /"analysis","one-sample","","reference_mean",2/);
+  assert.match(output, /"test_result","one-sample","","One-sample t-test p_value",0\.42265/);
+  assert.match(output, /"observation","one-sample","Sample","raw_value",2/);
+  assert.doesNotMatch(output, /paired_observation/);
+});
+
+test('t-test CSV keeps paired observations on the same row with pair identifiers', () => {
+  const output = csvBuilder({
+    analysisType: 'paired',
+    groups: [
+      { name: 'Condition A', values: [3, 5], mean: 4, sd: Math.sqrt(2), se: 1 },
+      { name: 'Condition B', values: [1, 2], mean: 1.5, sd: Math.sqrt(0.5), se: 0.5 }
+    ],
+    tests: [{ name: 'Paired t-test', t: 3, df: 1, pValue: 0.20483, ciLow: -9.7, ciHigh: 12.7 }],
+    meanDifference: 2.5, metrics: [{ name: "Cohen's dz", value: 3.5355 }], paired: true
+  });
+  assert.match(output, /"paired_observation","paired","","A_minus_B",2,"",1,3,1/);
+  assert.match(output, /"test_result","paired","","Paired t-test confidence_interval_upper",12\.7/);
+});
+
+test('independent t-test CSV exports both Student and Welch results and diagnostic metrics', () => {
+  const output = csvBuilder({
+    analysisType: 'independent',
+    groups: [
+      { name: 'Group A', values: [1, 2, 3], mean: 2, sd: 1, se: 1 / Math.sqrt(3) },
+      { name: 'Group B', values: [2, 4, 6], mean: 4, sd: 2, se: 2 / Math.sqrt(3) }
+    ],
+    tests: [
+      { name: "Student's t-test", t: -1.55, df: 4, pValue: 0.195, ciLow: -5.58, ciHigh: 1.58 },
+      { name: "Welch's t-test", t: -1.55, df: 2.5, pValue: 0.24, ciLow: -7, ciHigh: 3 }
+    ],
+    meanDifference: -2,
+    metrics: [{ name: "Cohen's d", value: -1.26 }, { name: 'F-test p-value', value: 0.2 }],
+    paired: false
+  });
+  assert.match(output, /"test_result","independent","","Student's t-test p_value",0\.195/);
+  assert.match(output, /"test_result","independent","","Welch's t-test p_value",0\.24/);
+  assert.match(output, /"effect_or_diagnostic","independent","","F-test p-value",0\.2/);
+  assert.match(output, /"observation","independent","Group B","raw_value",6/);
+});
+
+test('t-test report provides and explains local CSV export', () => {
+  assert.match(html, /onclick="window\.downloadTTestResults\(\)"/);
+  assert.match(html, /full-precision analysis results/i);
+  assert.match(html, /generated in your browser and is not uploaded/i);
+});
 
 const sandbox = {
   Math,
