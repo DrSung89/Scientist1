@@ -358,6 +358,15 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
             rd.innerHTML = "<span style='color:red'>Known concentrations and volumes must be greater than zero.</span>";
             return;
         }
+        if (Number.isFinite(v1) && Number.isFinite(v2)) {
+            const stockVolumeL = v1 * v1U;
+            const finalVolumeL = v2 * v2U;
+            const tolerance = Math.max(stockVolumeL, finalVolumeL) * 1e-12;
+            if (stockVolumeL > finalVolumeL + tolerance) {
+                rd.innerHTML = "<span style='color:red'>Stock volume cannot exceed the final volume; this is not a dilution.</span>";
+                return;
+            }
+        }
 
         if(!Number.isFinite(m1)) rd.innerHTML=`Stock Conc: ${smartFormat((m2*m2U*v2*v2U)/(v1*v1U),'M','conc')}`;
         else if(!Number.isFinite(v1)){
