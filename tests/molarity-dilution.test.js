@@ -60,7 +60,7 @@ function molarity(values) {
     mass: null, 'mass-unit': 'g',
     concentration: null, 'conc-unit': 'mM',
     volume: null, 'vol-unit': 'mL',
-    mw: 180,
+    mw: 180, 'reagent-purity': 100,
     'molarity-result': null,
     ...values
   })['molarity-result'].innerHTML;
@@ -88,6 +88,32 @@ test('molarity calculator computes required mass with unit conversion', () => {
 
 test('molarity calculator computes required volume', () => {
   assert.match(molarity({ mass: 0.18, volume: null, concentration: 10 }), /100\.000 mL/);
+});
+
+test('molarity calculator corrects required weighed mass for reagent purity', () => {
+  const result = molarity({
+    mw: 58.44, mass: null, volume: 100, concentration: 500, 'conc-unit': 'mM',
+    'reagent-purity': 98
+  });
+  assert.match(result, /2\.982 g/);
+  assert.match(result, /Adjusted for 98% reagent purity/);
+});
+
+test('molarity calculator adjusts calculated concentration for reagent purity', () => {
+  const result = molarity({ mw: 58.44, mass: 2.922, volume: 100, concentration: null, 'reagent-purity': 98 });
+  assert.match(result, /490\.000 mM/);
+  assert.match(result, /Adjusted for 98% reagent purity/);
+});
+
+test('molarity calculator adjusts calculated final volume for reagent purity', () => {
+  const result = molarity({ mw: 58.44, mass: 5.844, volume: null, concentration: 1000, 'conc-unit': 'mM', 'reagent-purity': 98 });
+  assert.match(result, /98\.000 mL/);
+  assert.match(result, /Adjusted for 98% reagent purity/);
+});
+
+test('molarity calculator rejects invalid purity percentages', () => {
+  assert.match(molarity({ mass: 1, volume: 10, concentration: null, 'reagent-purity': 0 }), /purity must be greater than 0%/i);
+  assert.match(molarity({ mass: 1, volume: 10, concentration: null, 'reagent-purity': 100.1 }), /purity must be greater than 0%/i);
 });
 
 test('molarity calculator rejects non-positive molecular weight and invalid known values', () => {
@@ -124,7 +150,7 @@ test('molarity calculator replaces a previous result when recalculation input is
     mass: 0.018, 'mass-unit': 'g',
     concentration: null, 'conc-unit': 'mM',
     volume: 100, 'vol-unit': 'mL',
-    mw: 180,
+    mw: 180, 'reagent-purity': 100,
     'molarity-result': null
   });
   assert.match(elements['molarity-result'].innerHTML, /1\.000 mM/);
@@ -133,3 +159,4 @@ test('molarity calculator replaces a previous result when recalculation input is
   assert.match(elements['molarity-result'].innerHTML, /greater than zero/i);
   assert.doesNotMatch(elements['molarity-result'].innerHTML, /1\.000 mM/);
 });
+

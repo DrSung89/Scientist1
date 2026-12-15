@@ -262,16 +262,21 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
     const mb = document.getElementById('calculate-molarity');
     if(mb) mb.addEventListener('click',()=>{
         const m=parseFloat(document.getElementById('mass').value), mw=parseFloat(document.getElementById('mw').value), v=parseFloat(document.getElementById('volume').value), c=parseFloat(document.getElementById('concentration').value), rd=document.getElementById('molarity-result');
+        const purityRaw=document.getElementById('reagent-purity').value.trim();
+        const purity=purityRaw === '' ? 100 : Number(purityRaw);
         rd.innerHTML = '';
         if (!Number.isFinite(mw) || mw <= 0) { rd.innerHTML = "<span style='color:red'>Enter a molecular weight greater than zero.</span>"; return; }
+        if (!Number.isFinite(purity) || purity <= 0 || purity > 100) { rd.innerHTML = "<span style='color:red'>Reagent purity must be greater than 0% and no more than 100%.</span>"; return; }
         const values = [m, v, c];
         if (values.filter(Number.isFinite).length !== 2) { rd.innerHTML = "<span style='color:red'>Enter exactly two of mass, volume, and concentration.</span>"; return; }
         if (values.some(x => Number.isFinite(x) && x <= 0)) { rd.innerHTML = "<span style='color:red'>Known mass, volume, and concentration values must be greater than zero.</span>"; return; }
         const f={'kg':1e3,'g':1,'mg':1e-3,'ug':1e-6,'ng':1e-9,'L':1,'mL':1e-3,'uL':1e-6,'M':1,'mM':1e-3,'uM':1e-6};
         const mF=f[document.getElementById('mass-unit').value], vF=f[document.getElementById('vol-unit').value], cF=f[document.getElementById('conc-unit').value];
-        if(!Number.isFinite(m)) rd.innerHTML=`Required Mass: ${smartFormat(mw*v*vF*c*cF,'g','mass')}`;
-        else if(!Number.isFinite(v)) rd.innerHTML=`Required Vol: ${smartFormat((m*mF)/(mw*c*cF),'L','vol')}`;
-        else rd.innerHTML=`Conc: ${smartFormat((m*mF)/(mw*v*vF),'M','conc')}`;
+        const purityFraction=purity/100;
+        const purityNote=purity < 100 ? `<br><span style="font-size:0.75em;font-weight:400;color:#475569">Adjusted for ${purity}% reagent purity.</span>` : '';
+        if(!Number.isFinite(m)) rd.innerHTML=`Required Mass: ${smartFormat((mw*v*vF*c*cF)/purityFraction,'g','mass')}${purityNote}`;
+        else if(!Number.isFinite(v)) rd.innerHTML=`Required Vol: ${smartFormat((m*mF*purityFraction)/(mw*c*cF),'L','vol')}${purityNote}`;
+        else rd.innerHTML=`Conc: ${smartFormat((m*mF*purityFraction)/(mw*v*vF),'M','conc')}${purityNote}`;
     });
 
     // ★★★ [업그레이드된 HED Calculator] ★★★
@@ -596,3 +601,4 @@ function smartFormat(v,u,t){if(isNaN(v)||v===0)return`0.000 ${u}`;const f={'L':1
         resDiv.insertAdjacentHTML('afterbegin', exportBtnHTML);
     });
 });
+

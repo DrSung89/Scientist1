@@ -200,6 +200,15 @@
                         </div>
                     </div>
 
+                    <div>
+                        <label for="reagent-purity" class="block font-headline text-sm font-bold text-on-surface mb-2">Reagent Purity (%)</label>
+                        <div class="flex">
+                            <input type="number" id="reagent-purity" min="0.01" max="100" step="any" value="100" aria-describedby="reagent-purity-help" class="w-full p-3 bg-surface border border-outline-variant/50 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all font-body text-sm text-on-surface">
+                            <span class="sr-only">percent</span>
+                        </div>
+                        <p id="reagent-purity-help" class="text-xs text-on-surface-variant mt-2">Use the assay or purity stated on the reagent label. Defaults to 100%.</p>
+                    </div>
+
                 </div>
 
                 <button id="calculate-molarity" class="w-full bg-primary text-on-primary font-headline font-bold py-4 rounded-lg shadow-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2 text-lg mb-6">
@@ -230,7 +239,7 @@
                         
                         <div class="bg-surface-container-lowest p-8 rounded-lg border-l-4 border-primary shadow-sm flex flex-col items-center justify-center overflow-x-auto">
                             <div class="text-xl md:text-2xl mb-2 font-serif text-on-surface whitespace-nowrap">
-                                $$ Molarity (M) = \frac{Mass (g)}{Molecular Weight (g/mol) \times Volume (L)} $$
+                                $$ Molarity (M) = \frac{Mass (g) \times Purity Fraction}{Molecular Weight (g/mol) \times Volume (L)} $$
                             </div>
                         </div>
                     </div>
@@ -240,10 +249,10 @@
                             <p class="text-slate-700 leading-relaxed mb-3">For sodium chloride (NaCl; molecular weight 58.44 g/mol), calculate the mass needed for a final solution volume of 100 mL:</p>
                             <ul class="list-disc pl-5 space-y-2 text-slate-700">
                                 <li>Convert the final volume: 100 mL = 0.100 L.</li>
-                                <li>Required mass = concentration × volume × molecular weight = 0.5 mol/L × 0.100 L × 58.44 g/mol = <strong>2.922 g NaCl</strong>.</li>
+                            <li>At 100% purity, required mass = concentration × volume × molecular weight = 0.5 mol/L × 0.100 L × 58.44 g/mol = <strong>2.922 g NaCl</strong>. For a reagent below 100% purity, divide this mass by the purity fraction; for example, 98% purity requires 2.922 g ÷ 0.98 = 2.982 g as weighed.</li>
                                 <li>Dissolve the salt in less than the final volume of water, then bring the solution to a <strong>final volume of 100 mL</strong>. Do not add 100 mL of water to the solid, because the final solution volume would be greater than 100 mL.</li>
                             </ul>
-                            <p class="text-sm text-slate-600 mt-3">This is an illustrative calculation for pure, anhydrous NaCl. For other reagents, confirm the bottle label, molecular form, purity, and any protocol-specific preparation requirements.</p>
+                            <p class="text-sm text-slate-600 mt-3">This is an illustrative calculation for anhydrous NaCl. The calculator adjusts for the entered reagent purity, but it does not identify hydrates, account for solvent or water content beyond the stated assay, or replace protocol-specific preparation requirements.</p>
                         </div>
 
                         <div class="bg-emerald-50 p-6 rounded-lg border-l-4 border-emerald-500 shadow-sm">
@@ -347,3 +356,4 @@
     <script src="../assets/main.js"></script>
 </body>
 </html>
+
